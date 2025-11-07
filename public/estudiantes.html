@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estudiantes</title>
+    <link rel="stylesheet" href="estudiantes.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="user-info">
+            <div class="user-avatar" id="userAvatar"></div>
+            <div class="user-details">
+                <h2 id="userName"></h2>
+                <p id="userEmail"></p>
+            </div>
+        </div>
+        <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+    </div>
+    
+    <div class="container">
+        <h1>Gestión de Estudiantes</h1>
+        
+        <div id="message" class="message"></div>
+        
+        <!-- Formulario para agregar/editar estudiante -->
+        <div class="form-section">
+            <h2 id="formTitle">Registrar Nuevo Estudiante</h2>
+            <form id="estudianteForm">
+                <input type="hidden" id="estudianteId">
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="nombre">Nombre *</label>
+                        <input type="text" id="nombre" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="apellido">Apellido *</label>
+                        <input type="text" id="apellido" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="cedula">Cédula *</label>
+                        <input type="text" id="cedula" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="genero">Género</label>
+                        <select id="genero">
+                            <option value="">Seleccione...</option>
+                            <option value="M">Masculino</option>
+                            <option value="F">Femenino</option>
+                            <option value="OTRO">Otro</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="fecha_nacimiento">Fecha de Nacimiento *</label>
+                        <input type="date" id="fecha_nacimiento" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="estrato">Estrato</label>
+                        <input type="number" id="estrato" min="1" max="6">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="salario">Salario</label>
+                        <input type="number" id="salario" step="0.01" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label for="tiene_trabajo">¿Tiene Trabajo?</label>
+                        <select id="tiene_trabajo">
+                            <option value="No">No</option>
+                            <option value="si">Sí</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-primary" id="submitBtn">Registrar Estudiante</button>
+                <button type="button" class="btn-secondary" id="cancelBtn" onclick="cancelarEdicion()" style="display:none;">Cancelar</button>
+            </form>
+        </div>
+
+        <!-- Lista de estudiantes -->
+        <div class="table-section">
+            <h2>Lista de Estudiantes</h2>
+            <div class="stats-summary">
+                <div class="stat-item">
+                    <span class="stat-number" id="totalEstudiantes">0</span>
+                    <span class="stat-label">Total Estudiantes</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number" id="totalActivos">0</span>
+                    <span class="stat-label">Con Trabajo</span>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table id="estudiantesTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Cédula</th>
+                            <th>Nombre</th>
+                            <th>Apellido</th>
+                            <th>Género</th>
+                            <th>Fecha Nac.</th>
+                            <th>Estrato</th>
+                            <th>Salario</th>
+                            <th>Tiene Trabajo</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="estudiantesBody">
+                        <tr>
+                            <td colspan="10" class="loading">Cargando estudiantes...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let token = '';
+        let usuario = {};
+        let editando = false;
+
+        // Verificar autenticación al cargar
+        window.addEventListener('load', async () => {
+            token = localStorage.getItem('token');
+            const usuarioStr = localStorage.getItem('usuario');
+            
+            if (!token || !usuarioStr) {
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            usuario = JSON.parse(usuarioStr);
+            document.getElementById('userName').textContent = usuario.nombre;
+            document.getElementById('userEmail').textContent = usuario.email;
+            document.getElementById('userAvatar').textContent = usuario.nombre.charAt(0).toUpperCase();
+            
+            // Cargar estudiantes
+            await cargarEstudiantes();
+        });
+
+        // Cargar lista de estudiantes
+        async function cargarEstudiantes() {
+            try {
+                const response = await fetch('http://localhost:3000/api/estudiantes', {
+                    headers: {
+                        'Authorization': token
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Error al cargar estudiantes');
+                }
+
+                const estudiantes = await response.json();
+                mostrarEstudiantes(estudiantes);
+                actualizarEstadisticas(estudiantes);
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al cargar estudiantes', 'error');
+            }
+        }
+
+        // Mostrar estudiantes en la tabla
+        function mostrarEstudiantes(estudiantes) {
+            const tbody = document.getElementById('estudiantesBody');
+            
+            if (estudiantes.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="10" class="no-data">No hay estudiantes registrados</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = estudiantes.map(est => `
+                <tr>
+                    <td>${est.id}</td>
+                    <td>${est.cedula}</td>
+                    <td>${est.nombre}</td>
+                    <td>${est.apellido}</td>
+                    <td>${est.genero || '-'}</td>
+                    <td>${est.fecha_nacimiento ? new Date(est.fecha_nacimiento).toLocaleDateString() : '-'}</td>
+                    <td>${est.estrato || '-'}</td>
+                    <td>${est.salario ? '$' + parseFloat(est.salario).toFixed(2) : '-'}</td>
+                    <td>${est.tiene_trabajo || 'No'}</td>
+                    <td>
+                        <button class="btn-edit" onclick='editarEstudiante(${JSON.stringify(est)})'>Editar</button>
+                        <button class="btn-delete" onclick="eliminarEstudiante(${est.id}, '${est.nombre}')">Eliminar</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Actualizar estadísticas
+        function actualizarEstadisticas(estudiantes) {
+            document.getElementById('totalEstudiantes').textContent = estudiantes.length;
+            document.getElementById('totalActivos').textContent = estudiantes.filter(e => e.tiene_trabajo === 'si').length;
+        }
+
+        // Registrar o actualizar estudiante
+        document.getElementById('estudianteForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const estudiante = {
+                nombre: document.getElementById('nombre').value,
+                apellido: document.getElementById('apellido').value,
+                cedula: document.getElementById('cedula').value,
+                genero: document.getElementById('genero').value || null,
+                fecha_nacimiento: document.getElementById('fecha_nacimiento').value,
+                estrato: document.getElementById('estrato').value || null,
+                salario: document.getElementById('salario').value || null,
+                tiene_trabajo: document.getElementById('tiene_trabajo').value
+            };
+
+            try {
+                let response;
+                if (editando) {
+                    const id = document.getElementById('estudianteId').value;
+                    response = await fetch(`http://localhost:3000/api/estudiantes/${id}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': token
+                        },
+                        body: JSON.stringify(estudiante)
+                    });
+                } else {
+                    response = await fetch('http://localhost:3000/api/estudiantes', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': token
+                        },
+                        body: JSON.stringify(estudiante)
+                    });
+                }
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage(editando ? 'Estudiante actualizado exitosamente' : 'Estudiante registrado exitosamente', 'success');
+                    document.getElementById('estudianteForm').reset();
+                    cancelarEdicion();
+                    await cargarEstudiantes();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al procesar solicitud', 'error');
+            }
+        });
+
+        // Editar estudiante
+        function editarEstudiante(estudiante) {
+            editando = true;
+            document.getElementById('formTitle').textContent = 'Editar Estudiante';
+            document.getElementById('submitBtn').textContent = 'Actualizar Estudiante';
+            document.getElementById('cancelBtn').style.display = 'inline-block';
+            
+            document.getElementById('estudianteId').value = estudiante.id;
+            document.getElementById('nombre').value = estudiante.nombre;
+            document.getElementById('apellido').value = estudiante.apellido;
+            document.getElementById('cedula').value = estudiante.cedula;
+            document.getElementById('genero').value = estudiante.genero || '';
+            document.getElementById('fecha_nacimiento').value = estudiante.fecha_nacimiento || '';
+            document.getElementById('estrato').value = estudiante.estrato || '';
+            document.getElementById('salario').value = estudiante.salario || '';
+            document.getElementById('tiene_trabajo').value = estudiante.tiene_trabajo || 'No';
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Cancelar edición
+        function cancelarEdicion() {
+            editando = false;
+            document.getElementById('formTitle').textContent = 'Registrar Nuevo Estudiante';
+            document.getElementById('submitBtn').textContent = 'Registrar Estudiante';
+            document.getElementById('cancelBtn').style.display = 'none';
+            document.getElementById('estudianteForm').reset();
+            document.getElementById('estudianteId').value = '';
+        }
+
+        // Eliminar estudiante
+        async function eliminarEstudiante(id, nombre) {
+            if (!confirm(`¿Estás seguro de eliminar a ${nombre}?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`http://localhost:3000/api/estudiantes/${id}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': token
+                    }
+                });
+
+                if (response.ok) {
+                    showMessage('Estudiante eliminado exitosamente', 'success');
+                    await cargarEstudiantes();
+                } else {
+                    showMessage('Error al eliminar estudiante', 'error');
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al eliminar estudiante', 'error');
+            }
+        }
+
+        // Cerrar sesión
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('usuario');
+            window.location.href = 'login.html';
+        }
+
+        // Mostrar mensajes
+        function showMessage(message, type) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.textContent = message;
+            messageDiv.className = `message ${type}`;
+            messageDiv.style.display = 'block';
+            
+            setTimeout(() => {
+                messageDiv.style.display = 'none';
+            }, 5000);
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguidores</title>
+    <link rel="stylesheet" href="seguidores.css">
+</head>
+<body>
+    <div class="navbar">
+        <div class="user-info">
+            <div class="user-avatar" id="userAvatar"></div>
+            <div class="user-details">
+                <h2 id="userName"></h2>
+                <p id="userEmail"></p>
+            </div>
+        </div>
+        <button class="logout-btn" onclick="logout()">Cerrar Sesión</button>
+    </div>
+    
+    <div class="container">
+        <h1>Gestión de Seguidores</h1>
+        
+        <div id="message" class="message"></div>
+        
+        <!-- Formulario para agregar seguidor -->
+        <div class="form-section">
+            <h2>Registrar Nuevo Seguidor</h2>
+            <form id="seguidorForm">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="cedula">Cédula/NIT *</label>
+                        <input type="text" id="cedula" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="nombres">Nombres *</label>
+                        <input type="text" id="nombres" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="apellidos">Apellidos *</label>
+                        <input type="text" id="apellidos" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="comuna">Comuna</label>
+                        <input type="text" id="comuna">
+                    </div>
+                    <div class="form-group">
+                        <label for="barrio">Barrio</label>
+                        <input type="text" id="barrio">
+                    </div>
+                    <div class="form-group">
+                        <label for="direccion">Dirección</label>
+                        <input type="text" id="direccion">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="lider">¿Es Líder?</label>
+                        <select id="lider">
+                            <option value="NO">NO</option>
+                            <option value="SI">SI</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="fecha_observacion">Fecha Observación</label>
+                        <input type="date" id="fecha_observacion">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="observaciones">Observaciones</label>
+                    <textarea id="observaciones" rows="3"></textarea>
+                </div>
+
+                <button type="submit" class="btn-primary">Registrar Seguidor</button>
+            </form>
+        </div>
+
+        <!-- Lista de seguidores -->
+        <div class="table-section">
+            <h2>Lista de Seguidores</h2>
+            <div class="stats-summary">
+                <div class="stat-item">
+                    <span class="stat-number" id="totalSeguidores">0</span>
+                    <span class="stat-label">Total Seguidores</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-number" id="totalLideres">0</span>
+                    <span class="stat-label">Líderes</span>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table id="seguidoresTable">
+                    <thead>
+                        <tr>
+                            <th>Cédula</th>
+                            <th>Nombres</th>
+                            <th>Apellidos</th>
+                            <th>Comuna</th>
+                            <th>Barrio</th>
+                            <th>Dirección</th>
+                            <th>Líder</th>
+                            <th>Observaciones</th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="seguidoresBody">
+                        <tr>
+                            <td colspan="9" class="loading">Cargando seguidores...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let token = '';
+        let usuario = {};
+
+        // Verificar autenticación al cargar
+        window.addEventListener('load', async () => {
+            token = localStorage.getItem('token');
+            const usuarioStr = localStorage.getItem('usuario');
+            
+            if (!token || !usuarioStr) {
+                window.location.href = 'login.html';
+                return;
+            }
+            
+            usuario = JSON.parse(usuarioStr);
+            document.getElementById('userName').textContent = usuario.nombre;
+            document.getElementById('userEmail').textContent = usuario.email;
+            document.getElementById('userAvatar').textContent = usuario.nombre.charAt(0).toUpperCase();
+            
+            // Cargar seguidores
+            await cargarSeguidores();
+        });
+
+        // Cargar lista de seguidores
+        async function cargarSeguidores() {
+            try {
+                const response = await fetch('http://localhost:3000/api/seguidores', {
+                    headers: {
+                        'Authorization': token
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Error al cargar seguidores');
+                }
+
+                const seguidores = await response.json();
+                mostrarSeguidores(seguidores);
+                actualizarEstadisticas(seguidores);
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al cargar seguidores', 'error');
+            }
+        }
+
+        // Mostrar seguidores en la tabla
+        function mostrarSeguidores(seguidores) {
+            const tbody = document.getElementById('seguidoresBody');
+            
+            if (seguidores.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" class="no-data">No hay seguidores registrados</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = seguidores.map(seg => `
+                <tr>
+                    <td>${seg.cedula}</td>
+                    <td>${seg.nombres}</td>
+                    <td>${seg.apellidos}</td>
+                    <td>${seg.comuna || '-'}</td>
+                    <td>${seg.barrio || '-'}</td>
+                    <td>${seg.direccion || '-'}</td>
+                    <td><span class="badge ${seg.lider === 'SI' ? 'badge-success' : 'badge-secondary'}">${seg.lider}</span></td>
+                    <td>${seg.observaciones || '-'}</td>
+                    <td>
+                        <button class="btn-delete" onclick="eliminarSeguidor(${seg.id}, '${seg.nombres}')">Eliminar</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Actualizar estadísticas
+        function actualizarEstadisticas(seguidores) {
+            document.getElementById('totalSeguidores').textContent = seguidores.length;
+            document.getElementById('totalLideres').textContent = seguidores.filter(s => s.lider === 'SI').length;
+        }
+
+        // Registrar nuevo seguidor
+        document.getElementById('seguidorForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const seguidor = {
+                cedula: document.getElementById('cedula').value,
+                nombres: document.getElementById('nombres').value,
+                apellidos: document.getElementById('apellidos').value,
+                comuna: document.getElementById('comuna').value,
+                barrio: document.getElementById('barrio').value,
+                direccion: document.getElementById('direccion').value,
+                lider: document.getElementById('lider').value,
+                observaciones: document.getElementById('observaciones').value,
+                fecha_observacion: document.getElementById('fecha_observacion').value || null
+            };
+
+            try {
+                const response = await fetch('http://localhost:3000/api/seguidores', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': token
+                    },
+                    body: JSON.stringify(seguidor)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage('Seguidor registrado exitosamente', 'success');
+                    document.getElementById('seguidorForm').reset();
+                    await cargarSeguidores();
+                } else {
+                    showMessage(data.message, 'error');
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al registrar seguidor', 'error');
+            }
+        });
+
+        // Eliminar seguidor
+        async function eliminarSeguidor(id, nombre) {
+            if (!confirm(`¿Estás seguro de eliminar a ${nombre}?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`http://localhost:3000/api/seguidores/${id}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Authorization': token
+                    }
+                });
+
+                if (response.ok) {
+                    showMessage('Seguidor eliminado exitosamente', 'success');
+                    await cargarSeguidores();
+                } else {
+                    showMessage('Error al eliminar seguidor', 'error');
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                showMessage('Error al eliminar seguidor', 'error');
+            }
+        }
+
+        // Cerrar sesión
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('usuario');
+            window.location.href = 'login.html';
+        }
+
+        // Mostrar mensajes
+        function showMessage(message, type) {
+            const messageDiv = document.getElementById('message');
+            messageDiv.textContent = message;
+            messageDiv.className = `message ${type}`;
+            messageDiv.style.display = 'block';
+            
+            setTimeout(() => {
+                messageDiv.style.display = 'none';
+            }, 5000);
+        }
+    </script>
+</body>
+</html>
